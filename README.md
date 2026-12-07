@@ -198,6 +198,30 @@ python3 agents/<your_workflow>/agent.py --streaming-url "$STREAMING_URL"
 python3 agents/agent_creator/agent.py --update agents/<your_workflow>
 ```
 
+## Remote MCP with OAuth sign-in
+
+MCP clients that support remote servers with OAuth, such as Claude Desktop and Kiro, connect to the Agent Access endpoint directly, without `mcp-proxy-for-aws`. If your AWS access comes from a SAML IdP, add your IdP's AWS sign-in URL to the server URL as `login_hint`, so the client sends you to your IdP when it signs in:
+
+```
+https://agentaccess-mcp.us-east-1.api.aws/mcp?login_hint=<percent-encoded IdP sign-in URL>
+```
+
+When the client signs in, AWS Sign-In shows the IdP URL and asks you to continue, then sends you to your IdP. After you sign in and pick a role, choose the session for the client on the AWS sessions page, and the client gets a token for that role. Sign-In skips the first page for a URL you continued to in the same browser within the last 30 days.
+
+Rules for the `login_hint` value:
+
+- Use your IdP's IdP-initiated AWS sign-in link, for example your Okta or Entra AWS app link. It must be an `https://` URL of at most 1,024 characters.
+- Percent-encode the URL so its own query string is not read as part of the server URL.
+- IAM Identity Center portal URLs are not supported. Sign in with the client's default flow (no `login_hint`) instead.
+
+[`oauth_login_hint.py`](oauth_login_hint.py) builds this server URL for you: it percent-encodes the IdP URL and checks the `https` and 1,024-character rules. Add the URL it prints as a remote MCP server in your client. No AWS calls are made.
+
+```bash
+python3 oauth_login_hint.py --idp-url "https://myorg.okta.com/home/amazon_aws/0oaxxxxxxxx/272" --region us-east-1
+```
+
+For clients that do not support remote OAuth servers, connect through `mcp-proxy-for-aws`, which SigV4-signs each request from your AWS credentials (see [AGENTS.md](AGENTS.md#pattern-2-ide-mcp-server-configuration)).
+
 ## Supported MCP Protocol Versions
 
 AgentAccess supports these MCP protocol versions:
@@ -211,6 +235,32 @@ AgentAccess supports these MCP protocol versions:
 
 - **Stateful:** the client calls `mcp.close()`, which sends HTTP `DELETE` to close the session.
 - **Stateless:** the agent calls the new `agentaccess___close_session` tool to close the session.
+
+## Application catalog
+
+`launch_application(id)` opens an app from the fleet image's application catalog by its id. It is faster and more reliable than finding the app in the Start menu, and it does not need a screenshot first, so prefer it when the app you want is in the catalog. When the app is not in the catalog, open it with the Run dialog (`key("super+r")`) or the Start menu instead.
+
+The valid ids depend on the image, so read them at runtime rather than hard-coding them: `launch_application`'s description in `tools/list` lists the ids the catalog offers (for example `chrome` and `Code`). The tool is listed only when the image has a catalog.
+
+On an AppView fleet (one whose `StreamView` is `Application`), `toggle_app_switcher()` opens or closes the app-switcher overlay, which shows the windows of the apps you have launched. It is listed only on AppView fleets. It only toggles the overlay: to bring an app to the foreground you follow up with a `left_click` on its thumbnail, at coordinates read from a screenshot.
+
+[`app_catalog.py`](app_catalog.py) is a self-contained example covering both catalog tools. With a streaming URL alone it prints the catalog (the `launch_application` description). Given one or more ids, it launches each app with `launch_application` and saves a screenshot, then, when `toggle_app_switcher` is listed, opens the app switcher, screenshots it, and closes it:
+
+```bash
+STREAMING_URL=$(scripts/streaming_url.sh)
+
+# Print the catalog ids this image offers:
+python3 app_catalog.py "$STREAMING_URL"
+
+# Launch two of them, then show the app switcher (on an AppView fleet):
+python3 app_catalog.py "$STREAMING_URL" chrome Code
+```
+
+It stops at opening the overlay and screenshotting it, so it does not click a thumbnail to pick an app, since a script cannot read the right coordinates without a model. On a Desktop fleet, where `toggle_app_switcher` is not listed, it launches the apps and skips the switcher with a note.
+
+The demo agents also use `launch_application` when a task names an app in the catalog; their prompts tell the model to read the ids from the tool's description and fall back to the Run dialog otherwise.
+
+> On an **AppView** fleet the streaming URL itself names one application, which `appstream:CreateStreamingURL` takes as `--application-id` (`scripts/streaming_url.sh` reads it from `appView.defaultApplicationId` in `scripts/config.json`). `launch_application` opens further catalog apps within that session.
 
 ## Computer-use interfaces
 
@@ -360,6 +410,8 @@ Press Ctrl-C once to stop the running task: the current action finishes, the met
 sample-code-for-workspaces-agent-access/
 ├── quickstart.py                # Minimal self-contained stateless example (~100 lines)
 ├── tool_sequencing.py           # Self-contained execute_sequence example (batch desktop actions)
+├── app_catalog.py               # Self-contained launch_application example (open a catalog app)
+├── oauth_login_hint.py          # Build the remote-MCP server URL with a login_hint for OAuth clients
 ├── AGENTS.md                    # Developer guide (tools, architecture, IDE setup)
 ├── agents/
 │   ├── agent_creator/          # Interactive agent builder

@@ -146,6 +146,8 @@ more reliable than finding the app in the Start menu, when the app is in the cat
 {"name": "launch_application", "arguments": {"id": "chrome"}}
 ```
 
+`app_catalog.py` prints the catalog ids (the `launch_application` description) and launches one; see "Application catalog" in the README.
+
 ### `get_session_info()`
 Return read-only metadata about the current session. Takes no arguments.
 
@@ -252,6 +254,8 @@ When the client signs in, AWS Sign-In shows the IdP URL and asks you to continue
 - Use the IdP's IdP-initiated AWS sign-in link (for example your Okta or Entra AWS app link). It must be an `https://` URL of at most 1,024 characters.
 - Percent-encode the URL if it has its own query string, so its `&` isn't read as part of the server URL.
 - IAM Identity Center portal URLs aren't supported; sign in with the client's default flow instead.
+
+`oauth_login_hint.py` builds this server URL. Add the URL it prints as a remote MCP server in your client. See "Remote MCP with OAuth sign-in" in the README.
 
 ## Best Practices for Agent Prompts
 
