@@ -242,23 +242,11 @@ AgentAccess supports these MCP protocol versions:
 
 The valid ids depend on the image, so read them at runtime rather than hard-coding them: `launch_application`'s description in `tools/list` lists the ids the catalog offers (for example `chrome` and `Code`). The tool is listed only when the image has a catalog.
 
-On an AppView fleet (one whose `StreamView` is `Application`), `toggle_app_switcher()` opens or closes the app-switcher overlay, which shows the windows of the apps you have launched. It is listed only on AppView fleets. It only toggles the overlay: to bring an app to the foreground you follow up with a `left_click` on its thumbnail, at coordinates read from a screenshot.
+On an AppView fleet (Stream view **Application** in the console, `StreamView: APP` in the API and in `scripts/config.json`), `toggle_app_switcher()` opens or closes the app-switcher overlay, which shows the windows of the apps you have launched. It is listed only on AppView fleets. It only toggles the overlay: to bring an app to the foreground you follow up with a `left_click` on its thumbnail, at coordinates read from a screenshot.
 
-[`app_catalog.py`](app_catalog.py) is a self-contained example covering both catalog tools. With a streaming URL alone it prints the catalog (the `launch_application` description). Given one or more ids, it launches each app with `launch_application` and saves a screenshot, then, when `toggle_app_switcher` is listed, opens the app switcher, screenshots it, and closes it:
+To see the ids your image offers, list the tools from any MCP client connected to the fleet (for example `mcp-proxy-for-aws` in your IDE, see [AGENTS.md](AGENTS.md#pattern-2-ide-mcp-server-configuration)) and read the `agentaccess___launch_application` description.
 
-```bash
-STREAMING_URL=$(scripts/streaming_url.sh)
-
-# Print the catalog ids this image offers:
-python3 app_catalog.py "$STREAMING_URL"
-
-# Launch two of them, then show the app switcher (on an AppView fleet):
-python3 app_catalog.py "$STREAMING_URL" chrome Code
-```
-
-It stops at opening the overlay and screenshotting it, so it does not click a thumbnail to pick an app, since a script cannot read the right coordinates without a model. On a Desktop fleet, where `toggle_app_switcher` is not listed, it launches the apps and skips the switcher with a note.
-
-The demo agents also use `launch_application` when a task names an app in the catalog; their prompts tell the model to read the ids from the tool's description and fall back to the Run dialog otherwise.
+For a working agent that uses both tools, see [`agents/generic_cua`](agents/generic_cua). Its system prompt tells the model to launch catalog apps with `launch_application`, and on AppView fleets to open the app switcher, take a screenshot, and click the app's thumbnail.
 
 > On an **AppView** fleet the streaming URL itself names one application, which `appstream:CreateStreamingURL` takes as `--application-id` (`scripts/streaming_url.sh` reads it from `appView.defaultApplicationId` in `scripts/config.json`). `launch_application` opens further catalog apps within that session.
 
@@ -410,7 +398,6 @@ Press Ctrl-C once to stop the running task: the current action finishes, the met
 sample-code-for-workspaces-agent-access/
 ├── quickstart.py                # Minimal self-contained stateless example (~100 lines)
 ├── tool_sequencing.py           # Self-contained execute_sequence example (batch desktop actions)
-├── app_catalog.py               # Self-contained launch_application example (open a catalog app)
 ├── oauth_login_hint.py          # Build the remote-MCP server URL with a login_hint for OAuth clients
 ├── AGENTS.md                    # Developer guide (tools, architecture, IDE setup)
 ├── agents/

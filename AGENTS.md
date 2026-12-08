@@ -146,8 +146,6 @@ more reliable than finding the app in the Start menu, when the app is in the cat
 {"name": "launch_application", "arguments": {"id": "chrome"}}
 ```
 
-`app_catalog.py` prints the catalog ids (the `launch_application` description) and launches one; see "Application catalog" in the README.
-
 ### `get_session_info()`
 Return read-only metadata about the current session. Takes no arguments.
 
