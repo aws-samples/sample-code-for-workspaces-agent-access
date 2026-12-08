@@ -200,27 +200,41 @@ python3 agents/agent_creator/agent.py --update agents/<your_workflow>
 
 ## Remote MCP with OAuth sign-in
 
-MCP clients that support remote servers with OAuth, such as Claude Desktop and Kiro, connect to the Agent Access endpoint directly, without `mcp-proxy-for-aws`. If your AWS access comes from a SAML IdP, add your IdP's AWS sign-in URL to the server URL as `login_hint`, so the client sends you to your IdP when it signs in:
+MCP clients that support remote servers with OAuth, such as Kiro, Claude Code, Claude Desktop, Cursor, Codex and Gemini, connect to the Agent Access endpoint directly, without `mcp-proxy-for-aws`. This is the path for non-domain-joined fleets. For domain-joined fleets, use the SAML flow in [Domain Join](#domain-join-ad-joined-fleets). Image builders are not covered by this URL form.
+
+A remote OAuth client stores one fixed URL, so the URL carries both which desktop to open and, when you federate through a SAML IdP, where to sign in:
 
 ```
-https://agentaccess-mcp.us-east-1.api.aws/mcp?login_hint=<percent-encoded IdP sign-in URL>
+https://agentaccess-mcp.us-east-1.api.aws/mcp?login_hint=<encoded IdP sign-in URL>&workspacesApplicationsStack=<stack>&workspacesApplicationsUserId=<user-id>
 ```
 
-When the client signs in, AWS Sign-In shows the IdP URL and asks you to continue, then sends you to your IdP. After you sign in and pick a role, choose the session for the client on the AWS sessions page, and the client gets a token for that role. Sign-In skips the first page for a URL you continued to in the same browser within the last 30 days.
+- `workspacesApplicationsStack` names the session: the stack name or ARN. `workspacesApplicationsUserId` is optional, and without it the server uses the caller's AWS `SourceIdentity` when present, otherwise the IAM principal.
+- `login_hint` is your IdP's AWS sign-in URL. During sign-in, AWS Sign-In sends you straight to your IdP instead of asking you to pick a method. Omit it to use the client's default sign-in.
+
+When the client connects, it opens a browser. AWS Sign-In confirms the sign-in, sends you to your IdP, then asks you to approve access for the agent. The client receives its token and connects. If AWS Sign-In cannot use the sign-in URL because it is invalid or blocked, you see an error, so check the URL with your IdP administrator.
 
 Rules for the `login_hint` value:
 
 - Use your IdP's IdP-initiated AWS sign-in link, for example your Okta or Entra AWS app link. It must be an `https://` URL of at most 1,024 characters.
-- Percent-encode the URL so its own query string is not read as part of the server URL.
+- Percent-encode it so its own query string is not read as part of the server URL.
 - IAM Identity Center portal URLs are not supported. Sign in with the client's default flow (no `login_hint`) instead.
 
-[`oauth_login_hint.py`](oauth_login_hint.py) builds this server URL for you: it percent-encodes the IdP URL and checks the `https` and 1,024-character rules. Add the URL it prints as a remote MCP server in your client. No AWS calls are made.
+Prerequisites:
+
+- The IAM role users assume needs the AWS Sign-In OAuth permissions (`signin:AuthorizeOAuth2Access` and `signin:CreateOAuth2Token`), the `agentaccess-mcp` permission, and WorkSpaces Applications permissions for the stacks the agent uses.
+- Your IdP must be set up as an IAM SAML identity provider, and its assertion must include the `Role` and `RoleSessionName` SAML attributes. To start the session as a specific user through `workspacesApplicationsUserId`, have the IdP send `SourceIdentity` and allow `sts:SetSourceIdentity` in the role's trust policy.
+
+See [Connecting to the MCP server](https://docs.aws.amazon.com/appstream2/latest/developerguide/agent-access-mcp-server-endpoint.html) for the full setup.
+
+[`oauth_login_hint.py`](oauth_login_hint.py) builds this URL for you: it percent-encodes the values, checks the IdP URL is an `https` URL whose host is not an IAM Identity Center portal, and adds the stack and optional user id. No AWS calls are made.
 
 ```bash
-python3 oauth_login_hint.py --idp-url "https://myorg.okta.com/home/amazon_aws/0oaxxxxxxxx/272" --region us-east-1
+python3 oauth_login_hint.py \
+    --idp-url "https://myorg.okta.com/home/amazon_aws/0oaxxxxxxxx/272" \
+    --region us-east-1 --stack my-stack --user-id agent-01
 ```
 
-For clients that do not support remote OAuth servers, connect through `mcp-proxy-for-aws`, which SigV4-signs each request from your AWS credentials (see [AGENTS.md](AGENTS.md#pattern-2-ide-mcp-server-configuration)).
+For clients that do not support remote OAuth servers, connect through `mcp-proxy-for-aws`, which SigV4-signs each request and passes the stack and user id as the `x-amzn-agentaccess-workspaces-applications-stack` and `x-amzn-agentaccess-workspaces-applications-user-id` headers (see [AGENTS.md](AGENTS.md#pattern-2-ide-mcp-server-configuration)).
 
 ## Supported MCP Protocol Versions
 
