@@ -241,13 +241,13 @@ Optional flags:
 
 ### Pattern 3: Remote MCP Server with OAuth and Your IdP Sign-In URL
 
-MCP clients that support remote servers with OAuth (for example Claude Desktop and Kiro) can connect without `mcp-proxy-for-aws`. If your AWS access comes from a SAML IdP, add your IdP's AWS sign-in URL to the server URL as `login_hint`:
+MCP clients that support remote servers with OAuth (for example Kiro, Claude Code, Claude Desktop, Cursor, Codex and Gemini) can connect without `mcp-proxy-for-aws`. The URL names the session to open with `workspacesApplicationsStack` (and the optional `workspacesApplicationsUserId`), and, for SAML IdP sign-in, carries your IdP's AWS sign-in URL as `login_hint`:
 
 ```
-https://agentaccess-mcp.us-east-1.api.aws/mcp?login_hint=<percent-encoded IdP sign-in URL>
+https://agentaccess-mcp.us-east-1.api.aws/mcp?login_hint=<encoded IdP sign-in URL>&workspacesApplicationsStack=<stack>&workspacesApplicationsUserId=<user-id>
 ```
 
-When the client signs in, AWS Sign-In shows the IdP URL and asks you to continue, then sends you to your IdP. After you sign in and pick a role, choose the session for the client on the AWS sessions page, and the client gets a token for that role. Sign-In skips the first page for a URL you continued to in the same browser within the last 30 days.
+When the client connects, it opens a browser. AWS Sign-In confirms the sign-in, sends you to your IdP, then asks you to approve access for the agent. This is the non-domain-joined fleet path.
 
 - Use the IdP's IdP-initiated AWS sign-in link (for example your Okta or Entra AWS app link). It must be an `https://` URL of at most 1,024 characters.
 - Percent-encode the URL if it has its own query string, so its `&` isn't read as part of the server URL.
