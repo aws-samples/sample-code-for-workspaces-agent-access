@@ -198,6 +198,52 @@ python3 agents/<your_workflow>/agent.py --streaming-url "$STREAMING_URL"
 python3 agents/agent_creator/agent.py --update agents/<your_workflow>
 ```
 
+## Remote MCP with OAuth sign-in
+
+MCP clients that support remote servers with OAuth, such as Kiro, Claude Code, Claude Desktop, Cursor, Codex and Gemini, connect to the Agent Access endpoint directly, without `mcp-proxy-for-aws`. This is the path for non-domain-joined fleets. For domain-joined fleets, use the SAML flow in [Domain Join](#domain-join-ad-joined-fleets). Image builders are not covered by this URL form.
+
+A remote OAuth client stores one fixed URL, so the URL carries both which desktop to open and, when you federate through a SAML IdP, where to sign in:
+
+```
+https://agentaccess-mcp.us-east-1.api.aws/mcp?login_hint=<encoded IdP sign-in URL>&workspacesApplicationsStack=<stack>&workspacesApplicationsUserId=<user-id>
+```
+
+- `workspacesApplicationsStack` names the session: the stack name or ARN. `workspacesApplicationsUserId` is optional, and without it the server uses the caller's AWS `SourceIdentity` when present, otherwise the IAM principal.
+- `login_hint` is your IdP's AWS sign-in URL. During sign-in, AWS Sign-In sends you straight to your IdP instead of asking you to pick a method. Omit it to use the client's default sign-in.
+
+When the client connects, it opens a browser. AWS Sign-In confirms the sign-in, sends you to your IdP, then asks you to approve access for the agent. The client receives its token and connects. If AWS Sign-In cannot use the sign-in URL because it is invalid or blocked, you see an error, so check the URL with your IdP administrator.
+
+Rules for the `login_hint` value:
+
+- Use your IdP's IdP-initiated AWS sign-in link, for example your Okta or Entra AWS app link. It must be an `https://` URL of at most 1,024 characters.
+- Percent-encode it so its own query string is not read as part of the server URL.
+- IAM Identity Center portal URLs are not supported. Sign in with the client's default flow (no `login_hint`) instead.
+
+Prerequisites:
+
+- The IAM role users assume needs the AWS Sign-In OAuth permissions (`signin:AuthorizeOAuth2Access` and `signin:CreateOAuth2Token`), the `agentaccess-mcp` permission, and WorkSpaces Applications permissions for the stacks the agent uses.
+- Your IdP must be set up as an IAM SAML identity provider, and its assertion must include the `Role` and `RoleSessionName` SAML attributes. To start the session as a specific user through `workspacesApplicationsUserId`, have the IdP send `SourceIdentity` and allow `sts:SetSourceIdentity` in the role's trust policy.
+
+Token lifetime and account limit: the access token lasts about 1 hour and the refresh token up to about 12 hours, after which you sign in again, so plan for that on long agent runs. OAuth signs in one AWS account per session, so to work across multiple profiles or accounts use `mcp-proxy-for-aws` with SigV4 instead. This follows the AWS MCP Server OAuth behavior that the guide refers to.
+
+See [Connecting to the MCP server](https://docs.aws.amazon.com/appstream2/latest/developerguide/agent-access-mcp-server-endpoint.html) for the full setup.
+
+[`oauth_login_hint.py`](oauth_login_hint.py) builds this URL for you: it percent-encodes the values, checks the IdP URL is an `https` URL whose host is not an IAM Identity Center portal, and adds the stack and optional user id. No AWS calls are made.
+
+```bash
+python3 oauth_login_hint.py \
+    --idp-url "https://myorg.okta.com/home/amazon_aws/0oaxxxxxxxx/272" \
+    --region us-east-1 --stack my-stack --user-id agent-01
+```
+
+To connect a client and verify the URL works:
+
+1. Add the URL it prints as a remote HTTP MCP server in an OAuth client. For Claude Code: `claude mcp add --transport http agent-access "<url>"`. For Kiro or Claude Desktop, add it as an HTTP server in the client's MCP settings.
+2. Start the client and begin the sign-in. It opens a browser to AWS Sign-In, which sends you to your IdP when `login_hint` is set. Sign in there, then approve access for the agent.
+3. Confirm the client lists the Agent Access tools and that a `screenshot` call returns an image of the desktop.
+
+For clients that do not support remote OAuth servers, connect through `mcp-proxy-for-aws`, which SigV4-signs each request and passes the stack and user id as the `x-amzn-agentaccess-workspaces-applications-stack` and `x-amzn-agentaccess-workspaces-applications-user-id` headers (see [AGENTS.md](AGENTS.md#pattern-2-ide-mcp-server-configuration)).
+
 ## Supported MCP Protocol Versions
 
 AgentAccess supports these MCP protocol versions:
@@ -211,6 +257,20 @@ AgentAccess supports these MCP protocol versions:
 
 - **Stateful:** the client calls `mcp.close()`, which sends HTTP `DELETE` to close the session.
 - **Stateless:** the agent calls the new `agentaccess___close_session` tool to close the session.
+
+## Application catalog
+
+`launch_application(id)` opens an app from the fleet image's application catalog by its id. It is faster and more reliable than finding the app in the Start menu, and it does not need a screenshot first, so prefer it when the app you want is in the catalog. When the app is not in the catalog, open it with the Run dialog (`key("super+r")`) or the Start menu instead.
+
+The valid ids depend on the image, so read them at runtime rather than hard-coding them: `launch_application`'s description in `tools/list` lists the ids the catalog offers (for example `chrome` and `Code`). The tool is listed only when the image has a catalog.
+
+On an AppView fleet (Stream view **Application** in the console, `StreamView: APP` in the API and in `scripts/config.json`), `toggle_app_switcher()` opens or closes the app-switcher overlay, which shows the windows of the apps you have launched. It is listed only on AppView fleets. It only toggles the overlay: to bring an app to the foreground you follow up with a `left_click` on its thumbnail, at coordinates read from a screenshot.
+
+To see the ids your image offers, list the tools from any MCP client connected to the fleet (for example `mcp-proxy-for-aws` in your IDE, see [AGENTS.md](AGENTS.md#pattern-2-ide-mcp-server-configuration)) and read the `agentaccess___launch_application` description.
+
+For a working agent that uses both tools, see [`agents/generic_cua`](agents/generic_cua). Its system prompt tells the model to launch catalog apps with `launch_application`, and on AppView fleets to open the app switcher, take a screenshot, and click the app's thumbnail.
+
+> On an **AppView** fleet the streaming URL itself names one application, which `appstream:CreateStreamingURL` takes as `--application-id` (`scripts/streaming_url.sh` reads it from `appView.defaultApplicationId` in `scripts/config.json`). `launch_application` opens further catalog apps within that session.
 
 ## Computer-use interfaces
 
@@ -360,6 +420,7 @@ Press Ctrl-C once to stop the running task: the current action finishes, the met
 sample-code-for-workspaces-agent-access/
 ├── quickstart.py                # Minimal self-contained stateless example (~100 lines)
 ├── tool_sequencing.py           # Self-contained execute_sequence example (batch desktop actions)
+├── oauth_login_hint.py          # Build the remote-MCP server URL with a login_hint for OAuth clients
 ├── AGENTS.md                    # Developer guide (tools, architecture, IDE setup)
 ├── agents/
 │   ├── agent_creator/          # Interactive agent builder
