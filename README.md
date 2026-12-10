@@ -224,6 +224,8 @@ Prerequisites:
 - The IAM role users assume needs the AWS Sign-In OAuth permissions (`signin:AuthorizeOAuth2Access` and `signin:CreateOAuth2Token`), the `agentaccess-mcp` permission, and WorkSpaces Applications permissions for the stacks the agent uses.
 - Your IdP must be set up as an IAM SAML identity provider, and its assertion must include the `Role` and `RoleSessionName` SAML attributes. To start the session as a specific user through `workspacesApplicationsUserId`, have the IdP send `SourceIdentity` and allow `sts:SetSourceIdentity` in the role's trust policy.
 
+Token lifetime and account limit: the access token lasts about 1 hour and the refresh token up to about 12 hours, after which you sign in again, so plan for that on long agent runs. OAuth signs in one AWS account per session, so to work across multiple profiles or accounts use `mcp-proxy-for-aws` with SigV4 instead. This follows the AWS MCP Server OAuth behavior that the guide refers to.
+
 See [Connecting to the MCP server](https://docs.aws.amazon.com/appstream2/latest/developerguide/agent-access-mcp-server-endpoint.html) for the full setup.
 
 [`oauth_login_hint.py`](oauth_login_hint.py) builds this URL for you: it percent-encodes the values, checks the IdP URL is an `https` URL whose host is not an IAM Identity Center portal, and adds the stack and optional user id. No AWS calls are made.
@@ -233,6 +235,12 @@ python3 oauth_login_hint.py \
     --idp-url "https://myorg.okta.com/home/amazon_aws/0oaxxxxxxxx/272" \
     --region us-east-1 --stack my-stack --user-id agent-01
 ```
+
+To connect a client and verify the URL works:
+
+1. Add the URL it prints as a remote HTTP MCP server in an OAuth client. For Claude Code: `claude mcp add --transport http agent-access "<url>"`. For Kiro or Claude Desktop, add it as an HTTP server in the client's MCP settings.
+2. Start the client and begin the sign-in. It opens a browser to AWS Sign-In, which sends you to your IdP when `login_hint` is set. Sign in there, then approve access for the agent.
+3. Confirm the client lists the Agent Access tools and that a `screenshot` call returns an image of the desktop.
 
 For clients that do not support remote OAuth servers, connect through `mcp-proxy-for-aws`, which SigV4-signs each request and passes the stack and user id as the `x-amzn-agentaccess-workspaces-applications-stack` and `x-amzn-agentaccess-workspaces-applications-user-id` headers (see [AGENTS.md](AGENTS.md#pattern-2-ide-mcp-server-configuration)).
 
