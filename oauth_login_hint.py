@@ -35,8 +35,6 @@ from urllib.parse import quote, urlencode, urlsplit
 MAX_IDP_URL_LENGTH = 1024
 # AWS Region ids such as us-east-1, ap-southeast-2 and us-gov-east-1.
 REGION_PATTERN = re.compile(r"[a-z]{2}(?:-[a-z]+)+-\d+")
-# Keep in sync with LOGIN_HINT_PATTERN in PonteMCPCloudFrontEdgeLambda src/handler.ts.
-# The edge drops a login_hint that does not fullmatch this, so reject the same here.
 LOGIN_HINT_PATTERN = re.compile(r"https://[A-Za-z0-9.-]+(:[0-9]{1,5})?(/[\x21\x24-\x7e]*)?")
 # IAM Identity Center access portal hosts, which are not supported for login_hint.
 PORTAL_HOST = re.compile(r"[a-z0-9-]+\.portal\.[a-z0-9-]+\.app\.aws")
