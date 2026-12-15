@@ -1,0 +1,22 @@
+{
+  "app": "python3 app.py",
+  "context": {
+    "region": "",
+    "harnessName": "workspaces_agent_access",
+    "imageBuilderName": "agent-access-quickstart-ib",
+    "imageName": "AppStream-WinServer2025-08-31-2026",
+    "instanceType": "stream.standard.medium",
+    "subnetId": "",
+    "securityGroupId": "",
+    "availabilityZone": "",
+    "defaultInternetAccess": true,
+    "localUser": "ADMINISTRATOR",
+    "switchUsers": ["TEST_USER"],
+    "modelId": "global.anthropic.claude-sonnet-5-5",
+    "screenshotBucket": "",
+    "imageBuilderStateTools": true,
+    "stateToolsWaitSeconds": 240,
+    "streamingUrlValiditySeconds": 60,
+    "skills": ["amazon-workspaces-agent-access"]
+  }
+}
