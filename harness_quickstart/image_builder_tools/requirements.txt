@@ -1,0 +1,4 @@
+# Bundled with the image builder tools function (see stack.py). The Lambda runtime's built-in SDK can be older
+# than botocore 1.44.3, which drops ImageBuilder.AgentAccessConfig from DescribeImageBuilders responses.
+boto3==1.44.21
+botocore==1.44.21

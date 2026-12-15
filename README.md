@@ -16,9 +16,42 @@ The Quick Start helps you get setup with:
 
 ## Quick Start
 
+There are two ways to start:
+
+- **[Option 1: AgentCore Harness quick start (CDK)](#option-1-agentcore-harness-quick-start-cdk).** One `cdk deploy` creates an image builder with agent access and an Amazon Bedrock AgentCore Harness that drives it. You don't run or host any agent code: you send tasks from the AgentCore console or with `invoke.py`.
+- **[Option 2: Setup script with local agents](#option-2-setup-script-with-local-agents).** Deploys a fleet and stack, and runs this repo's Strands agents on your machine. The [demo agents](#demo-agents), Replay Session, MCP tool forwarding, and Domain Join below use this setup.
+
+### Option 1: AgentCore Harness quick start (CDK)
+
+[`harness_quickstart/`](harness_quickstart/) is a CDK app that deploys a WorkSpaces Applications image builder with agent access turned on, and an [Amazon Bedrock AgentCore Harness](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/harness.html) that drives it through the agent access MCP server. The harness runs the agent loop. By default the stack also deploys a small Lambda function behind an AgentCore Gateway, so the agent can check and reboot its image builder and create a watch-only streaming URL for you.
+
+You also need Node.js, the AWS CDK CLI (`npm install -g aws-cdk`), a bootstrapped CDK environment (`cdk bootstrap aws://<account>/<region>`), and a Region that has both AgentCore Harness and agent access. There is no default Region: pass it to every `cdk` command with `-c region=<region>`, or set `region` in `harness_quickstart/cdk.json`. Exporting `AWS_REGION` points the `aws` commands below at the same Region.
+
+```bash
+export AWS_REGION=us-east-2   # your Region
+git clone https://github.com/aws-samples/sample-code-for-workspaces-agent-access.git
+cd sample-code-for-workspaces-agent-access/harness_quickstart
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+cdk deploy -c region="$AWS_REGION"
+```
+
+The image builder takes several minutes to reach `RUNNING`. Then open the `HarnessConsoleUrl` stack output and choose **Test Agent**, or run a task from the command line:
+
+```bash
+HARNESS_ARN=$(aws cloudformation describe-stacks --stack-name WorkSpacesAgentAccessHarness \
+  --query "Stacks[0].Outputs[?OutputKey=='HarnessArn'].OutputValue" --output text)
+
+python3 invoke.py --harness-arn "$HARNESS_ARN" "Open Notepad and type 'Hello World'."
+```
+
+See [`harness_quickstart/README.md`](harness_quickstart/README.md) for what the stack creates, the settings you can change, the image builder state tools, troubleshooting, and clean up (`cdk destroy -c region="$AWS_REGION"`, which keeps the screenshot bucket).
+
+### Option 2: Setup script with local agents
+
 Clone the repo and run the setup script from the repository root. Agents log their output and store screenshots in the relative agent folders (`agents/generic_cua/screenshots` and `agents/generic_cua/logs`).
 
-### macOS / Linux
+#### macOS / Linux
 
 ```bash
 git clone https://github.com/aws-samples/sample-code-for-workspaces-agent-access.git
@@ -26,7 +59,7 @@ cd sample-code-for-workspaces-agent-access
 ./scripts/setup.sh
 ```
 
-### Windows (PowerShell)
+#### Windows (PowerShell)
 
 ```powershell
 git clone https://github.com/aws-samples/sample-code-for-workspaces-agent-access.git
@@ -36,7 +69,7 @@ powershell -ExecutionPolicy Bypass -File scripts\setup.ps1
 
 `setup.sh` / `setup.ps1` installs dependencies, deploys WorkSpaces resources (VPC, Fleet, Stack with AgentAccessConfig), waits for the fleet to reach RUNNING state, generates a streaming URL, and runs the demo agent.
 
-### Run agents again after setup
+#### Run agents again after setup
 
 Use the helper to mint a fresh streaming URL (default validity: 1 hour):
 
@@ -422,6 +455,7 @@ sample-code-for-workspaces-agent-access/
 ├── tool_sequencing.py           # Self-contained execute_sequence example (batch desktop actions)
 ├── oauth_login_hint.py          # Build the remote-MCP server URL with a login_hint for OAuth clients
 ├── AGENTS.md                    # Developer guide (tools, architecture, IDE setup)
+├── harness_quickstart/          # CDK app: image builder + AgentCore Harness (Quick Start option 1)
 ├── agents/
 │   ├── agent_creator/          # Interactive agent builder
 │   ├── application_validation/ # Single-app validation
